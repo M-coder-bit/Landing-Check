@@ -1,8 +1,9 @@
 import streamlit as st 
+import math
 
 
 
-aircraft_data = {              # The nummers  are not quite accurate but they are close enough for the purpose of my programm.
+aircraft_data = {            # The nummers are not quite accurate but they are close enough for the purpose of my programm.
                                # landing speed in knots, runway length in meters
     # Airbus
     "Airbus A300": {"min_runway": 1500, "min_speed": 125, "max_speed": 150},
@@ -78,12 +79,17 @@ airports = {
     "Singapore Changi": 4000,
     "Innsbruck": 2000,
     "St. Maarten Princess Juliana": 2180,
+    #Kurdistan
+    "Erbil International Airport":  4800,
+    # Turkiey
+    "Istanbul Airport": 4100,
 }
 
 st.title("Aircraft Landing Check 🛬")
-st.caption("Please fill in the following")
+st.caption("Data is approximated and may not be accurate. Please verify with official sources before making any decisions.")
 
 st.divider()
+sinking_rate = None
 
 with st.form("my_form"): 
     st.subheader("Aircraft")                                                              
@@ -133,52 +139,163 @@ else:
    
 st.write("is the landing speed known?")
 landing_speed_known = st.selectbox("Landing Speed", ["Yes", "No"])
-if landing_speed_known == "Yes":
+
+########## Calculations ##########
+def calculate_landing_speed_scalar(x1, x2, t):
+    distance = abs(x2 - x1)  # Calculate the distance in meters
+    landing_speed = round(((distance / t) * 3.6) / 1.852, 2)  # Convert m/s to knots
+    return landing_speed
+
+def calculate_landing_speed_vector(x1, y1, x2, y2, t):
+    distance = math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2)     # meters
+    landing_speed = round(((distance / t) * 3.6) / 1.852, 2)  # Convert m/s to knots
+    sinking_rate = (y1 - y2) / t  # sinking rate in m/s
+    # sinking_rate = sinking_rate if 0 < sinking_rate <= 5 else None  # Check if sinking rate is within the acceptable range
+    return landing_speed, sinking_rate
+###################################
+
+if landing_speed_known == "Yes":                                          # Landing speed is known
     with st.form("landing_speed_form"):
         st.subheader("Enter Landing Speed")
         landing_speed = st.number_input("Landing Speed (Knots)", value=None, min_value=50, step=1)
         st.caption("You entered: " + str(landing_speed) + " Knots")
         submitted = st.form_submit_button("Submit ✅")
         if submitted == True:
-            if landing_speed is not None and landing_speed >= 50:
+            if landing_speed is not None and landing_speed >= 50 and name is not None and airport is not None:
                 st.success(f"You entered a landing speed of {landing_speed} Knots.")
+            elif landing_speed is None and name is not None and airport is not None:
+                st.caption("")
+            elif landing_speed is not None and name is None and airport is None:
+                st.warning("Please provide the wished aircraft and airport first and then proceed with the landing speed")
+            elif landing_speed is not None and name is not None and airport is None:
+                st.warning("Please provide the wished airport first and then proceed with the landing speed")
+            elif landing_speed is not None and name is  None and airport is not None:
+                st.warning("Please provide the wished aircraft first and then proceed with the landing speed")
             else:
                 st.warning("Please enter a valid landing speed (minimum 50 Knots).")           
 elif landing_speed_known == "No":
-    with st.form("landing_speed_form"):
-        st.subheader("Calculate Landing Speed")
-        st.write("Please enter the following information to calculate the landing speed:")
-        x1 = st.number_input("Point A (Radar) in m", value=None, step=1)
-        x2 = st.number_input("Point B (Runway Threshold) in m", value=None, step=1)
-        t = st.number_input("Time taken from Point A to Point B in seconds", value=None, min_value=0, step=1)
-        submitted = st.form_submit_button("Calculate Landing Speed")
+    speed_type = st.selectbox("Scalar or Vector?", ["Scalar", "Vector"])   # Landing speed is not known
+    if speed_type == "Scalar":
+        with st.form("landing_speed_form"):
+            st.subheader("Calculate Landing Speed")
+            st.write("Please enter the following information to calculate the landing speed:")
+            x1 = st.number_input("Point A in m", value=None, step=1)
+            x2 = st.number_input("Point B in m", value=None, step=1)
+            t  = st.number_input("Time taken from Point A to Point B in seconds", value=None, min_value=0, step=1)
+            submitted = st.form_submit_button("Calculate Landing Speed")
+            if submitted:
+                if x1 is not None and x2 is not None and t is not None and t > 0 and name is not None and airport is not None:
+                    landing_speed = calculate_landing_speed_scalar(x1, x2, t)
+                    st.session_state["speed"] = landing_speed                # so the program can save the value
+                    st.success(f"Calculated Landing Speed: {landing_speed:.2f} Knots")
+                elif x1 is not None and x2 is not None and t is not None and t > 0 and name is None and airport is None:
+                    st.warning("Please provide the wished aircraft and airport first and then proceed with the landing speed")
+                elif x1 is not None and x2 is not None and t is not None and t > 0 and name is not None and airport is None:
+                    st.warning("Please provide the wished airport first and then proceed with the landing speed")
+                elif x1 is not None and x2 is not None and t is not None and t > 0 and name is  None and airport is not None:
+                    st.warning("Please provide the wished aircraft first and then proceed with the landing speed")
+                else:
+                    st.session_state.pop("vector_speed", None)  # so the programn can remove the entered value
+                    st.session_state.pop("vector_sink", None)
+                    st.warning("Please enter valid values for Point A, Point B, and Time.") 
+                
+            landing_speed = st.session_state.get("speed")
+    elif speed_type == "Vector":
+        with st.form("landing_speed_form"):
+            st.subheader("Calculate Landing Speed")
+            st.write("Please enter the coordinates and time:")
+
+            x1 = st.number_input("Point A (x-coordinate) in m", value=None, step=1)
+            y1 = st.number_input("Point A (y-coordinate) in m", value=None, step=1)
+            x2 = st.number_input("Point B (x-coordinate) in m", value=None, step=1)
+            y2 = st.number_input("Point B (y-coordinate) in m", value=None, step=1)
+
+            t = st.number_input("Time from Point A to Point B in seconds",value=None, min_value=0, step=1)
+
+            submitted = st.form_submit_button("Calculate Landing Speed")
+
         if submitted:
-            if x1 is not None and x2 is not None and t is not None and t > 0:
-                distance = abs(x2 - x1)  # Calculate the distance in meters
-                landing_speed = round(((distance / t) * 3.6) / 1.852, 2)  # Convert m/s to knots
-                st.session_state["speed"] = landing_speed
-                st.success(f"Calculated Landing Speed: {landing_speed:.2f} Knots")
+            if all(v is not None for v in (x1, y1, x2, y2, t)) and t > 0 and name is not None and airport is not None:  # short cut so i wouldnt have to ask one by one
+
+                landing_speed, sinking_rate = calculate_landing_speed_vector(
+                    x1, y1, x2, y2, t
+                )
+                st.session_state["vector_speed"] = landing_speed
+                st.session_state["vector_sink"] = sinking_rate
+            elif all(v is not None for v in (x1, y1, x2, y2, t)) and t > 0 and name is None and airport is None:
+                st.warning("Please provide the wished aircraft and airport first and then proceed with the landing speed")
+            elif all(v is not None for v in (x1, y1, x2, y2, t)) and t > 0 and name is not None and airport is None:
+                st.warning("Please provide the wished airport first and then proceed with the landing speed")
+            elif all(v is not None for v in (x1, y1, x2, y2, t)) and t > 0 and name is None and airport is not None:
+                st.warning("Please provide the wished aircraft first and then proceed with the landing speed")
             else:
-                st.warning("Please enter valid values for Point A, Point B, and Time.")
-        landing_speed = st.session_state.get("speed") 
+                st.session_state.pop("vector_speed", None)
+                st.session_state.pop("vector_sink", None)
+                st.warning("Please enter all coordinates and a time greater than zero")
 
+        landing_speed = st.session_state.get("vector_speed")
+        sinking_rate = st.session_state.get("vector_sink")
 
-if runway_length == None and min_runway == None and min_speed == None and max_speed == None and landing_speed == None:
+        if landing_speed is not None and sinking_rate is not None:
+            st.success(f"Calculated speed: {landing_speed:.2f} knots")
+
+            if sinking_rate > 5:
+                st.caption("")
+            elif sinking_rate < 0:
+                st.warning(f"Climbing at {abs(sinking_rate):.2f} m/s.")
+            elif sinking_rate == 0:
+                st.info("Level movement (0 m/s).")
+            else:
+                st.success(f"Descent rate: {sinking_rate:.2f} m/s")
+
+runway_sufficient = (
+    runway_length is not None
+    and min_runway is not None
+    and runway_length >= min_runway
+)
+
+speed_ok = ( 
+    min_speed is not None 
+    and landing_speed is not None 
+    and max_speed is not None 
+    and min_speed < landing_speed < max_speed
+)
+
+if name is None or airport is None and runway_length is None:
     st.caption("")
-elif runway_length == None and min_runway == None and min_speed == None and max_speed == None and landing_speed is not None:
-    st.caption("Landing speed entered. Please select an aircraft and an airport to check the landing conditions.")
+
+elif landing_speed is None:
+    st.info("Please enter or calculate the landing speed.")
+
 else:
-    if runway_length >= min_runway and landing_speed is not None and (min_speed <= landing_speed <= max_speed):
-        st.success(f"The runway length at {airport} is sufficient for the {name} and the landing speed is within the acceptable range. ✅")
+    runway_sufficient = runway_length >= min_runway
+    speed_ok = min_speed <= landing_speed <= max_speed
+    if landing_speed_known == "Yes" and runway_sufficient and speed_ok and name is not None and airport is not None:
+        st.success(f"The runway length at {airport} is sufficient for the {name} and the landing speed is within the acceptable range ✅")
         st.balloons()
-    elif runway_length >= min_runway and landing_speed is None:
+    elif landing_speed_known == "No" and runway_sufficient and speed_ok and speed_type == "Scalar" and name is not None and airport is not None:
+        st.success(f"The runway length at {airport} is sufficient for the {name} and the landing speed is within the acceptable range ✅")
+        st.balloons()
+    elif landing_speed_known == "No" and runway_sufficient and speed_ok and speed_type == "Vector" and sinking_rate is not None and (0 < sinking_rate <= 5) and name is not None and airport is not None:
+        st.success(f"The runway length at {airport} is sufficient for the {name} and the landing speed is within the acceptable range ✅")
+        st.balloons()
+    elif runway_sufficient and landing_speed is None and name is not None and airport is not None:
         st.success(f"The runway length at {airport} is sufficient for the {name}. ✅")
-        st.warning("Landing speed not entered. Please enter the landing speed to check if it is within the acceptable range.")
+        st.warning("Landing speed not entered. Please enter the landing speed to check if it is within the acceptable range")
     else:
-        if runway_length < min_runway:
+        if not runway_sufficient and name is not None and airport is not None:
             st.error(f"Warning!! The runway length at {airport} is NOT sufficient for the {name}. Minimum required: {min_runway} meters, available: {runway_length} meters. ❌")
-        if landing_speed is not None and not (min_speed <= landing_speed <= max_speed):
+        elif landing_speed is not None and not speed_ok and name is not None and airport is not None:
             st.error(f"The landing speed of {landing_speed} Knots is NOT within the acceptable range for the {name}. Acceptable range: {min_speed}-{max_speed} Knots. ❌")
+        elif landing_speed_known == "No" and not runway_sufficient and speed_ok and speed_type == "Vector" and sinking_rate is not None and name is not None and airport is not None:
+            st.error(f"Warning!! The runway length at {airport} is NOT sufficient for the {name}. Minimum required: {min_runway} meters, available: {runway_length} meters. ❌")
+        elif landing_speed_known == "No" and runway_sufficient and not speed_ok and speed_type == "Vector" and sinking_rate is not None and name is not None and airport is not None:
+            st.error(f"The landing speed of {landing_speed} Knots is NOT within the acceptable range for the {name}. Acceptable range: {min_speed}-{max_speed} Knots. ❌")
+        elif landing_speed_known == "No" and runway_sufficient and  speed_ok and speed_type == "Vector" and sinking_rate is not None and (sinking_rate <= 0 or sinking_rate > 5) and name is not None and airport is not None:
+            st.error(f"Warning!! The sinking rate of {sinking_rate} m/s is NOT within the acceptable range for the {name}. Acceptable range: more than 0, up to 5 m/s. ❌")
+                 
+
+
 
 # tiny bit of html
 st.markdown(
