@@ -87,6 +87,7 @@ airports = {
 
 st.title("Aircraft Landing Check 🛬")
 st.caption("Data is approximated and may not be accurate. Please verify with official sources before making any decisions.")
+st.caption("This tool is for educational purposes only and should not be used for actual flight planning or operations.")
 
 st.divider()
 sinking_rate = None
